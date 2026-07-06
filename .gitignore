@@ -1,0 +1,4 @@
+*.gz
+input.txt
+output.txt
+*.out

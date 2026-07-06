@@ -1,0 +1,138 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{float} % Required for the [H] exact placement specifier
+
+\geometry{margin=1in}
+
+\title{\textbf{Experimental Evaluation of Weighted $A^*$ Search \\ on the 15-Puzzle (4$\times$4)}}
+\author{\textbf{Adib Bin Iqbal \- 2205131}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction \& Methodology}
+The $A^*$ algorithm is a widely used heuristic search strategy that guarantees an optimal path if the heuristic function $h(n)$ is admissible. To explore the trade-off between computational efficiency (measured by the number of nodes expanded) and solution optimality, we implement \textbf{Weighted $A^*$}. 
+
+The standard node priority evaluation function $f(n) = g(n) + h(n)$ is updated to:
+\begin{equation}
+f(n) = g(n) + W \cdot h(n)
+\end{equation}
+where $g(n)$ is the exact cost from the start node to node $n$, $h(n)$ is the Manhattan distance heuristic, and $W \ge 1.0$ is a configurable weight parameter. When $W > 1.0$, the search becomes $\epsilon$-admissible, potentially finding suboptimal solutions much faster by prioritizing states closer to the goal state.
+
+I generated ten distinct, solvable $4 \times 4$ puzzle configurations with varying optimal solution lengths ranging from 3 to 48 moves. Each configuration was executed against four distinct weight coefficients: $W \in \{1.0, 1.2, 2.0, 5.0\}$.
+
+\pagebreak
+
+\section{Initial Puzzle Configurations (Inputs)}
+The following matrix arrays represent the initial starting states for each of the 10 test cases, where `0` denotes the empty sliding tile:
+
+\begin{center}
+\begin{tabular}{cc}
+\textbf{Test Case 1 (3 Moves)} & \textbf{Test Case 2 (6 Moves)} \\
+$\begin{bmatrix} 1 & 2 & 3 & 4 \\ 5 & 6 & 7 & 8 \\ 9 & 0 & 10 & 12 \\ 13 & 14 & 11 & 15 \end{bmatrix}$ &
+$\begin{bmatrix} 0 & 2 & 3 & 4 \\ 1 & 5 & 7 & 8 \\ 9 & 6 & 11 & 12 \\ 13 & 10 & 14 & 15 \end{bmatrix}$ \\
+\\
+\textbf{Test Case 3 (12 Moves)} & \textbf{Test Case 4 (34 Moves)} \\
+$\begin{bmatrix} 5 & 1 & 2 & 4 \\ 9 & 6 & 3 & 8 \\ 13 & 10 & 7 & 11 \\ 14 & 15 & 12 & 0 \end{bmatrix}$ &
+$\begin{bmatrix} 1 & 5 & 2 & 7 \\ 10 & 14 & 11 & 6 \\ 15 & 12 & 9 & 3 \\ 13 & 0 & 8 & 4 \end{bmatrix}$ \\
+\\
+\textbf{Test Case 5 (40 Moves)} & \textbf{Test Case 6 (44 Moves)} \\
+$\begin{bmatrix} 1 & 11 & 6 & 2 \\ 10 & 13 & 15 & 5 \\ 3 & 12 & 0 & 4 \\ 9 & 7 & 14 & 8 \end{bmatrix}$ &
+$\begin{bmatrix} 4 & 10 & 3 & 2 \\ 1 & 0 & 7 & 8 \\ 9 & 6 & 13 & 15 \\ 14 & 12 & 11 & 5 \end{bmatrix}$ \\
+\\
+\textbf{Test Case 7 (43 Moves)} & \textbf{Test Case 8 (46 Moves)} \\
+$\begin{bmatrix} 3 & 4 & 11 & 2 \\ 9 & 1 & 14 & 15 \\ 7 & 0 & 6 & 8 \\ 5 & 13 & 12 & 10 \end{bmatrix}$ &
+$\begin{bmatrix} 3 & 10 & 2 & 5 \\ 15 & 6 & 13 & 4 \\ 0 & 11 & 1 & 7 \\ 9 & 12 & 8 & 14 \end{bmatrix}$ \\
+\\
+\textbf{Test Case 9 (47 Moves)} & \textbf{Test Case 10 (48 Moves)} \\
+$\begin{bmatrix} 10 & 9 & 4 & 3 \\ 14 & 7 & 5 & 12 \\ 15 & 2 & 13 & 6 \\ 0 & 1 & 8 & 11 \end{bmatrix}$ &
+$\begin{bmatrix} 7 & 1 & 12 & 10 \\ 6 & 11 & 15 & 4 \\ 0 & 2 & 5 & 14 \\ 3 & 13 & 8 & 9 \end{bmatrix}$ \\
+\end{tabular}
+\end{center}
+
+\pagebreak
+
+\section{Experimental Results}
+The following comprehensive metrics table highlights the performance variance across the test cases.
+
+% Changed float specifier to [H] to force exact inline positioning
+% Adjusted arraystretch slightly to guarantee the long table fits perfectly inside margins
+\begin{table}[H]
+\centering
+\caption{Weighted $A^*$ Search Metrics Across 10 Test Cases}
+\label{tab:metrics_table}
+\small
+\renewcommand{\arraystretch}{0.88}
+\begin{tabular}{cccccc}
+\toprule
+\textbf{Test Case} & \textbf{Optimal Moves} & \textbf{Weight ($W$)} & \textbf{Nodes Expanded} & \textbf{Solution Cost} & \textbf{Optimality Gap} \\
+\midrule
+1  & 3  & 1.0 & 4       & 3  & 0\%  \\
+   &    & 1.2 & 4       & 3  & 0\%  \\
+   &    & 2.0 & 4       & 3  & 0\%  \\
+   &    & 5.0 & 4       & 3  & 0\%  \\ \midrule
+2  & 6  & 1.0 & 7       & 6  & 0\%  \\
+   &    & 1.2 & 7       & 6  & 0\%  \\
+   &    & 2.0 & 7       & 6  & 0\%  \\
+   &    & 5.0 & 7       & 6  & 0\%  \\ \midrule
+3  & 12 & 1.0 & 13      & 12 & 0\%  \\
+   &    & 1.2 & 13      & 12 & 0\%  \\
+   &    & 2.0 & 13      & 12 & 0\%  \\
+   &    & 5.0 & 13      & 12 & 0\%  \\ \midrule
+4  & 34 & 1.0 & 726     & 34 & 0\%  \\
+   &    & 1.2 & 790     & 34 & 0\%  \\
+   &    & 2.0 & 115     & 42 & +23.5\% \\
+   &    & 5.0 & 475     & 66 & +94.1\% \\ \midrule
+5  & 40 & 1.0 & 21,432  & 40 & 0\%  \\
+   &    & 1.2 & 2,279   & 40 & 0\%  \\
+   &    & 2.0 & 164     & 48 & +20.0\% \\
+   &    & 5.0 & 202     & 60 & +50.0\% \\ \midrule
+6  & 44 & 1.0 & 336,790 & 44 & 0\%  \\
+   &    & 1.2 & 199,412 & 46 & +4.5\%  \\
+   &    & 2.0 & 573     & 50 & +13.6\% \\
+   &    & 5.0 & 708     & 74 & +68.2\% \\ \midrule
+7  & 43 & 1.0 & 43,148  & 43 & 0\%  \\
+   &    & 1.2 & 3,315   & 43 & 0\%  \\
+   &    & 2.0 & 833     & 51 & +18.6\% \\
+   &    & 5.0 & 787     & 73 & +69.8\% \\ \midrule
+8  & 46 & 1.0 & 87,214  & 46 & 0\%  \\
+   &    & 1.2 & 8,698   & 46 & 0\%  \\
+   &    & 2.0 & 1,842   & 58 & +26.1\% \\
+   &    & 5.0 & 249     & 70 & +52.2\% \\ \midrule
+9  & 47 & 1.0 & 147,418 & 47 & 0\%  \\
+   &    & 1.2 & 10,259  & 47 & 0\%  \\
+   &    & 2.0 & 4,140   & 57 & +21.3\% \\
+   &    & 5.0 & 231     & 67 & +42.6\% \\ \midrule
+10 & 48 & 1.0 & 149,720 & 48 & 0\%  \\
+   &    & 1.2 & 5,620   & 48 & 0\%  \\
+   &    & 2.0 & 654     & 52 & +8.3\%  \\
+   &    & 5.0 & 96      & 52 & +8.3\%  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\pagebreak
+
+\section{Discussion \& Analysis}
+The experimental results demonstrate a clear and pronounced trade-off between search efficiency and the optimality of the generated path.
+
+\begin{itemize}
+    \item \textbf{Trivial Configurations (Moves $\le$ 12):} For low-depth puzzles (Test Cases 1, 2, and 3), varying the weight $W$ had absolutely no bearing on nodes expanded or solution cost. The optimal paths are so short that the greedy nature introduced by $W > 1.0$ does not deviate from the direct trajectory.
+    
+    \item \textbf{The Efficiency Sweet Spot ($W = 1.2$):} In moderately hard and difficult puzzles (e.g., Test Cases 5, 7, 8, 9, 10), setting $W = 1.2$ dramatically decreased the search space (often by over an order of magnitude) while maintaining an \textbf{absolute 0\% optimality gap}. For instance, in Test Case 5, nodes expanded fell from $21,432$ to $2,279$ without penalizing the 40-move solution cost.
+    
+    \item \textbf{Greedy Over-Aggression ($W = 5.0$):} While higher weights typically reduce node exploration by transforming the algorithm closer to Greedy Best-First Search, they occasionally hit path anomalies. In Test Cases 4, 5, and 6, $W=5.0$ actually expanded \textit{more} nodes than $W=2.0$ while producing a substantially worse solution cost. This demonstrates that excessive inflation coefficients can misguide the search engine down highly suboptimal paths, increasing eventual correction backtracking.
+\end{itemize}
+
+\section{Conclusion}
+Weighted $A^*$ proves to be a powerful framework for complex state-space optimization problem-solving. Modest weight adjustments ($W=1.2$) deliver monumental reductions in compute overhead with negligible or non-existent impacts on solution quality.
+
+\end{document}

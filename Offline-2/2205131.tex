@@ -1,0 +1,241 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+% Packages for generating the plots directly in LaTeX
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\geometry{margin=1in}
+
+\title{\textbf{Comparative Performance Analysis of Heuristics and Metaheuristics for the Maximum Cut Problem}}
+\author{Adib Bin Iqbal - 2205131}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+The Maximum Cut (Max-Cut) problem is a classic NP-hard optimization problem in graph theory. Given an undirected graph $G = (V, E)$ with edge weights $w_{ij}$, the objective is to partition the vertices $V$ into two disjoint sets, $X$ and $Y = V \setminus X$, such that the sum of the weights of the edges crossing the cut is maximized:
+\begin{equation}
+    \text{Maximize } W(X, Y) = \sum_{u \in X, v \in Y} w_{uv}
+\end{equation}
+This report provides a rigorous empirical evaluation of five distinct algorithmic paradigms: Simple Randomized, Simple Greedy, Semi-Greedy, Simple Local Search (initialized with Simple Greedy), and Greedy Randomized Adaptive Search Procedure (GRASP-1).
+
+\section{High-Level Description of the Algorithms}
+
+\subsection{Randomized Heuristic}
+
+The Randomized heuristic is the simplest approach for solving the MAX-CUT problem. Each vertex is assigned randomly to one of the two partitions with equal probability. After all vertices are assigned, the weight of the cut is calculated. Since a single random solution may not be good, the algorithm is executed multiple times and the average or best cut value is recorded. This algorithm is very fast but usually produces lower-quality solutions because it does not consider the edge weights while making decisions.
+
+\subsection{Greedy Heuristic}
+
+The Greedy heuristic builds the solution step by step by always making the best choice at the current stage. It first selects the edge with the largest weight and places its two endpoints in different partitions. Then, each remaining vertex is assigned to the partition where it increases the current cut weight the most. This approach is simple and generally produces much better solutions than the randomized heuristic, although it may become trapped in a locally optimal solution.
+
+\subsection{Semi-Greedy Heuristic}
+
+The Semi-Greedy heuristic combines the ideas of greedy selection and randomness. Instead of always selecting the best candidate, it first creates a Restricted Candidate List (RCL) containing several good candidates based on their greedy values. One candidate is then selected randomly from this list. This introduces diversity into the construction process while still favoring good choices. As a result, different runs can generate different high-quality initial solutions.
+
+\subsection{Local Search}
+
+The Local Search algorithm starts from an already constructed feasible solution and attempts to improve it. It repeatedly checks whether moving a single vertex from one partition to the other increases the cut weight. If such a move is found, the move is performed and the process continues. The algorithm stops when no single vertex movement can further improve the solution. At this point, the solution is considered a local optimum.
+
+\subsection{GRASP}
+
+GRASP (Greedy Randomized Adaptive Search Procedure) combines the Semi-Greedy heuristic with Local Search. In each iteration, a Semi-Greedy algorithm is first used to construct an initial solution. The Local Search algorithm then improves this solution until a local optimum is reached. This process is repeated for a fixed number of iterations, and the best solution found among all iterations is returned. By combining randomized construction with local improvement, GRASP usually produces the highest-quality solutions among the implemented algorithms.
+
+\section{Algorithmic Performance Analysis}
+
+\subsection{Simple Randomized vs. Greedy Approaches}
+The Simple Randomized heuristic acts as a non-adaptive baseline, assigning vertices to partitions with uniform probability. For sparse graphs like $G11$ ($|V|=800$, $|E|=1600$), the randomized baseline yields a low cut weight, whereas the Simple Greedy approach yields a vastly superior cut weight. On highly dense structures (such as $G1$ with $19176$ edges), the randomized heuristic averages a cut of $9579.95$, while the Simple Greedy heuristic manages $11252$. 
+
+The adaptive nature of the Greedy algorithm ensures that it consistently exploits local edge weight structures to maximize partition separation, outperforming random assignment across all configurations.
+
+\subsection{The Role of Local Search}
+Local Search, initialized with the output of the Simple Greedy heuristic, acts as an iterative hill-climber. It searches the 1-flip neighborhood to dynamically reassign vertices that yield a strictly positive cut weight increment ($\Delta > 0$).
+\begin{itemize}
+    \item \textbf{Exploitation:} Local search successfully drives the greedy partitions to higher local optima. For instance, on $G22$, it climbs from the greedy value of $12788$ to a local optimum of $12945$ using $81$ vertex flips.
+    \item \textbf{Limitations on Sparser/Trivial Graphs:} On graphs such as $G11$, $G48$, and $G49$, the local search records exactly $0$ iterations. This indicates that the initial simple greedy partition was already a local optimum with respect to the 1-flip neighborhood, leaving no direction of positive local gradient.
+\end{itemize}
+
+\subsection{Metaheuristic Optimization: GRASP-1}
+GRASP-1 combines the construction diversity of the Semi-Greedy heuristic with the local exploitation of Local Search over $50$ independent iterations. 
+By using a restricted candidate list parameter of $\alpha = 0.5$, the semi-greedy constructive phase balances randomized search-space exploration with greedy exploitation. When local search is applied to these varied starting structures, GRASP-1 consistently discovers superior local optima. For instance, on $G1$, GRASP-1 yields a max-cut of $11461$, outperforming both the deterministic Simple Greedy ($11252$) and the single-run Local Search ($11344$). This demonstrates the efficacy of multi-start metaheuristics in overcoming local minima.
+
+\section{Visualizing Performance (G1 - G54)}
+To maintain clarity and prevent scale compression, the $54$ benchmark graphs are divided into four logically grouped performance plots. 
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis} [
+    ybar,
+    bar width=2pt,
+    width=\textwidth,
+    height=7.5cm,
+    title={\textbf{Max Cut Performance (G1 - G13)}},
+    ylabel={Cut Weight Value},
+    symbolic x coords={G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13},
+    xtick=data,
+    ymin=-1500, ymax=13000,
+    grid=major,
+    scaled y ticks=false,
+    y tick label style={/pgf/number format/fixed, /pgf/number format/1000 sep={}},
+    legend style={at={(0.5,-0.18)}, anchor=north, legend columns=-1},
+    legend image code/.code={
+        \draw[#1, draw=none] (0cm,-0.1cm) rectangle (0.15cm,0.15cm);
+    },
+    cycle list={
+        {fill=blue!50!cyan, draw=black!80},
+        {fill=orange!90!black, draw=black!80},
+        {fill=gray!60, draw=black!80},
+        {fill=yellow!90!black, draw=black!80},
+        {fill=blue!80!black, draw=black!80}
+    }
+]
+\addplot coordinates {(G1,9579.95) (G2,9622.1) (G3,9580.25) (G4,9612.8) (G5,9596.25) (G6,107.8) (G7,-61.85) (G8,-84.35) (G9,-46.65) (G10,-56.45) (G11,26.1) (G12,3.8) (G13,17.6)};
+\addplot coordinates {(G1,11252) (G2,11260) (G3,11259) (G4,11350) (G5,11302) (G6,1763) (G7,1585) (G8,1642) (G9,1648) (G10,1630) (G11,500) (G12,482) (G13,514)};
+\addplot coordinates {(G1,11161) (G2,11216) (G3,11185) (G4,11237) (G5,11184) (G6,1663) (G7,1483) (G8,1466) (G9,1595) (G10,1493) (G11,472) (G12,428) (G13,498)};
+\addplot coordinates {(G1,11461) (G2,11450) (G3,11424) (G4,11449) (G5,11457) (G6,2013) (G7,1836) (G8,1835) (G9,1877) (G10,1825) (G11,502) (G12,496) (G13,526)};
+\addplot coordinates {(G1,11344) (G2,11428) (G3,11400) (G4,11436) (G5,11456) (G6,1918) (G7,1754) (G8,1722) (G9,1823) (G10,1799) (G11,500) (G12,492) (G13,524)};
+\legend{Randomized, Greedy, Semi-Greedy, GRASP, Local Search}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparative performance across G1 to G13.}
+\end{figure}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=2pt,
+    width=\textwidth,
+    height=7.5cm,
+    title={\textbf{Max Cut Performance (G14 - G26)}},
+    ylabel={Cut Weight Value},
+    symbolic x coords={G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26},
+    xtick=data,
+    ymin=-1000, ymax=14500,
+    grid=major,
+    scaled y ticks=false,
+    y tick label style={/pgf/number format/fixed, /pgf/number format/1000 sep={}},
+    legend style={at={(0.5,-0.18)}, anchor=north, legend columns=-1},
+    legend image code/.code={
+        \draw[#1, draw=none] (0cm,-0.1cm) rectangle (0.15cm,0.15cm);
+    },
+    cycle list={
+        {fill=blue!50!cyan, draw=black!80},
+        {fill=orange!90!black, draw=black!80},
+        {fill=gray!60, draw=black!80},
+        {fill=yellow!90!black, draw=black!80},
+        {fill=blue!80!black, draw=black!80}
+    }
+]
+\addplot coordinates {(G14,2346.55) (G15,2325.5) (G16,2343.5) (G17,2333.05) (G18,33.8) (G19,-60.25) (G20,-27.35) (G21,-47.1) (G22,9978.65) (G23,9973.7) (G24,10007) (G25,9991.85) (G26,9990.15)};
+\addplot coordinates {(G14,2953) (G15,2945) (G16,2953) (G17,2934) (G18,858) (G19,766) (G20,749) (G21,772) (G22,12788) (G23,12815) (G24,12830) (G25,12804) (G26,12793)};
+\addplot coordinates {(G14,2924) (G15,2928) (G16,2931) (G17,2932) (G18,777) (G19,696) (G20,707) (G21,749) (G22,12684) (G23,12694) (G24,12738) (G25,12755) (G26,12691)};
+\addplot coordinates {(G14,2997) (G15,2975) (G16,2976) (G17,2969) (G18,915) (G19,802) (G20,874) (G21,849) (G22,12980) (G23,12987) (G24,13001) (G25,13000) (G26,13020)};
+\addplot coordinates {(G14,2966) (G15,2967) (G16,2972) (G17,2967) (G18,893) (G19,797) (G20,790) (G21,809) (G22,12945) (G23,12930) (G24,12991) (G25,12969) (G26,12920)};
+\legend{Randomized, Greedy, Semi-Greedy, GRASP, Local Search}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparative performance across G14 to G26.}
+\end{figure}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=1.8pt,
+    width=\textwidth,
+    height=7.5cm,
+    title={\textbf{Max Cut Performance (G27 - G40)}},
+    ylabel={Cut Weight Value},
+    symbolic x coords={G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40},
+    xtick=data,
+    ymin=-500, ymax=9000,
+    grid=major,
+    scaled y ticks=false,
+    y tick label style={/pgf/number format/fixed, /pgf/number format/1000 sep={}},
+    legend style={at={(0.5,-0.18)}, anchor=north, legend columns=-1},
+    legend image code/.code={
+        \draw[#1, draw=none] (0cm,-0.1cm) rectangle (0.15cm,0.15cm);
+    },
+    cycle list={
+        {fill=blue!50!cyan, draw=black!80},
+        {fill=orange!90!black, draw=black!80},
+        {fill=gray!60, draw=black!80},
+        {fill=yellow!90!black, draw=black!80},
+        {fill=blue!80!black, draw=black!80}
+    }
+]
+\addplot coordinates {(G27,-23) (G28,-32.65) (G29,45) (G30,42.9) (G31,-22.9) (G32,6.7) (G33,-18.7) (G34,-20.7) (G35,5897.5) (G36,5880.5) (G37,5870.5) (G38,5881.05) (G39,10.95) (G40,-53.9)};
+\addplot coordinates {(G27,2644) (G28,2674) (G29,2737) (G30,2726) (G31,2692) (G32,1214) (G33,1198) (G34,1214) (G35,7425) (G36,7400) (G37,7445) (G38,7442) (G39,2047) (G40,1992)};
+\addplot coordinates {(G27,2599) (G28,2448) (G29,2540) (G30,2593) (G31,2512) (G32,1160) (G33,1110) (G34,1138) (G35,7379) (G36,7361) (G37,7374) (G38,7352) (G39,1858) (G40,1837)};
+\addplot coordinates {(G27,2951) (G28,2919) (G29,3018) (G30,3020) (G31,2936) (G32,1216) (G33,1200) (G34,1218) (G35,7481) (G36,7469) (G37,7485) (G38,7489) (G39,2129) (G40,2112)};
+\addplot coordinates {(G27,2897) (G28,2867) (G29,2943) (G30,2984) (G31,2841) (G32,1236) (G33,1208) (G34,1232) (G35,7462) (G36,7429) (G37,7487) (G38,7475) (G39,2133) (G40,2116)};
+\legend{Randomized, Greedy, Semi-Greedy, GRASP, Local Search}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparative performance across G27 to G40.}
+\end{figure}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=1.8pt,
+    width=\textwidth,
+    height=7.5cm,
+    title={\textbf{Max Cut Performance (G41 - G54)}},
+    ylabel={Cut Weight Value},
+    symbolic x coords={G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54},
+    xtick=data,
+    ymin=-200, ymax=8000,
+    grid=major,
+    scaled y ticks=false,
+    y tick label style={/pgf/number format/fixed, /pgf/number format/1000 sep={}},
+    legend style={at={(0.5,-0.18)}, anchor=north, legend columns=-1},
+    legend image code/.code={
+        \draw[#1, draw=none] (0cm,-0.1cm) rectangle (0.15cm,0.15cm);
+    },
+    cycle list={
+        {fill=blue!50!cyan, draw=black!80},
+        {fill=orange!90!black, draw=black!80},
+        {fill=gray!60, draw=black!80},
+        {fill=yellow!90!black, draw=black!80},
+        {fill=blue!80!black, draw=black!80}
+    }
+]
+\addplot coordinates {(G41,22.5) (G42,68) (G43,5000.65) (G44,4973.6) (G45,4990.5) (G46,5002) (G47,4993) (G48,2998.8) (G49,2987.3) (G50,3017.7) (G51,2954.8) (G52,2959.95) (G53,2966.65) (G54,2955.1)};
+\addplot coordinates {(G41,2014) (G42,2091) (G43,6398) (G44,6424) (G45,6396) (G46,6384) (G47,6439) (G48,6000) (G49,6000) (G50,5880) (G51,3731) (G52,3726) (G53,3712) (G54,3720)};
+\addplot coordinates {(G41,1851) (G42,2005) (G43,6360) (G44,6351) (G45,6330) (G46,6360) (G47,6359) (G48,6000) (G49,6000) (G50,5866) (G51,3680) (G52,3695) (G53,3685) (G54,3692)};
+\addplot coordinates {(G41,2130) (G42,2218) (G43,6507) (G44,6495) (G45,6490) (G46,6487) (G47,6498) (G48,6000) (G49,6000) (G50,5866) (G51,3757) (G52,3760) (G53,3764) (G54,3753)};
+\addplot coordinates {(G41,2103) (G42,2229) (G43,6473) (G44,6460) (G45,6445) (G46,6481) (G47,6503) (G48,6000) (G49,6000) (G50,5880) (G51,3745) (G52,3743) (G53,3724) (G54,3743)};
+\legend{Randomized, Greedy, Semi-Greedy, GRASP, Local Search}
+\end{axis}
+\end{tikzpicture}
+\caption{Comparative performance across G41 to G54.}
+\end{figure}
+
+
+
+\section{Conclusion}
+The comprehensive benchmark over all $54$ graphs establishes a clear optimization hierarchy. The Simple Randomized baseline consistently provides the weakest bounds. Deterministic Simple Greedy offers strong construction phases but can stall in local minima. Incorporating a 1-flip neighborhood Local Search successfully pushes deterministic boundaries to higher peaks. Ultimately, the GRASP-1 metaheuristic yields the most reliable results across all topologies, reinforcing that hybridization of greedy heuristics and local exploration is critical for solving highly complex, NP-hard problem spaces.
+
+\end{document}

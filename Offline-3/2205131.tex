@@ -1,0 +1,329 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\usepackage{subcaption}
+\usepackage{hyperref}
+
+\pgfplotsset{compat=1.18}
+
+\title{\textbf{Mancala Heuristic Evaluation}}
+\author{\textbf{2205131 - Adib Bin Iqbal}}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+
+The objective of this experiment is to implement different heuristic functions for
+a Mancala game-playing agent and compare their performance using computer-versus-computer
+games.
+
+A heuristic function estimates how favorable a particular game state is for a player.
+The heuristic value is used by the Minimax algorithm with Alpha-Beta pruning to select
+moves. Different heuristics consider different strategic properties of the game.
+
+For each pair of heuristics, 100 games were played with a Minimax search depth of 4.
+The starting player was alternated between consecutive games.
+
+\section{Implemented Heuristics}
+
+Six heuristic functions were implemented for the experiment.
+
+\subsection{Heuristic 1: Storage Difference}
+
+The first heuristic considers the difference between the stones in the player's
+storage and the opponent's storage.
+
+\[
+H_1 =
+S_{\text{my}} - S_{\text{opponent}}
+\]
+
+where $S$ represents the number of stones in the respective storage.
+
+\subsection{Heuristic 2: Storage and Side-Stone Difference}
+
+The second heuristic considers both the storage difference and the difference in
+the number of stones remaining in the six pits on each player's side.
+
+\[
+H_2 =
+W_1(S_{\text{my}} - S_{\text{opponent}})
++
+W_2(B_{\text{my}} - B_{\text{opponent}})
+\]
+
+where $B$ represents the total number of stones in a player's six pits.
+
+\subsection{Heuristic 3: Additional Move}
+
+Heuristic 3 extends Heuristic 2 by considering additional moves earned by the player.
+
+\[
+H_3 =
+W_1(S_{\text{my}} - S_{\text{opponent}})
++
+W_2(B_{\text{my}} - B_{\text{opponent}})
++
+W_3E_{\text{my}}
+\]
+
+where $E_{\text{my}}$ represents the number of additional moves earned by the player.
+
+\subsection{Heuristic 4: Captured Stones}
+
+Heuristic 4 extends Heuristic 3 by additionally considering captured stones.
+
+\[
+H_4 =
+W_1(S_{\text{my}} - S_{\text{opponent}})
++
+W_2(B_{\text{my}} - B_{\text{opponent}})
++
+W_3E_{\text{my}}
++
+W_4C_{\text{my}}
+\]
+
+where $C_{\text{my}}$ represents the number of stones captured by the player.
+
+\subsection{Heuristic 5: Furthest Valid Pit}
+
+Heuristic 5 considers the furthest non-empty pit currently available to each player.
+
+\[
+H_5 =
+F_{\text{my}} - F_{\text{opponent}}
+\]
+
+where $F$ represents the index of the furthest valid pit on the respective
+player's side.
+
+The heuristic therefore measures how far toward the end of the player's side
+there are currently available moves. A larger value indicates that the player's
+available stones extend farther across the six pits.
+
+\subsection{Heuristic 6: Stones Close to Storage}
+
+Heuristic 6 considers the positional distribution of stones on each player's side.
+Stones located closer to the player's storage receive greater weights.
+
+For the six pits, a weighted positional score is calculated as
+
+\[
+P_{\text{my}} =
+\sum_{i=0}^{5}(i+1)B_i
+\]
+
+and the heuristic is
+
+\[
+H_6 =
+P_{\text{my}} - P_{\text{opponent}}.
+\]
+
+This heuristic attempts to measure the positional advantage of having stones
+distributed closer to the player's storage.
+
+\section{Experimental Setup}
+
+Each pair of heuristics was tested by running 100 computer-versus-computer games.
+
+The following settings were used:
+
+\begin{itemize}
+    \item Number of games per matchup: 100
+    \item Minimax search depth: 4
+    \item Alpha-Beta pruning: Enabled
+    \item Players: Computer versus Computer
+    \item Starting player: Alternated between games
+    \item Heuristics tested: $H_1$ through $H_6$
+\end{itemize}
+
+Each heuristic was tested against every other heuristic, including itself. Therefore,
+
+\[
+6 \times 6 = 36
+\]
+
+matchups were evaluated.
+
+\section{Experimental Results}
+
+The following table shows the number of Player 1 wins in each 100-game matchup.
+
+\begin{table}[H]
+\centering
+\caption{Player 1 wins out of 100 games}
+\begin{tabular}{c|rrrrrr}
+\toprule
+ & $H_1$ & $H_2$ & $H_3$ & $H_4$ & $H_5$ & $H_6$ \\
+\midrule
+$H_1$ & 50 & 0 & 0 & 0 & 100 & 100 \\
+$H_2$ & 100 & 50 & 0 & 50 & 100 & 100 \\
+$H_3$ & 100 & 100 & 50 & 50 & 100 & 100 \\
+$H_4$ & 100 & 50 & 50 & 50 & 100 & 100 \\
+$H_5$ & 0 & 0 & 0 & 0 & 50 & 0 \\
+$H_6$ & 0 & 0 & 0 & 0 & 100 & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis}
+
+\subsection{Heuristic 1 vs. Heuristic 2}
+
+When $H_1$ played against $H_2$, $H_2$ won all 100 games regardless of
+which heuristic was Player 1.
+
+This indicates that considering the number of stones remaining on each side
+in addition to the storage difference provides a substantial improvement over
+using storage difference alone.
+
+\subsection{Heuristic 2 vs. Heuristic 3}
+
+When $H_2$ played against $H_3$, $H_3$ won all 100 games in both player
+arrangements.
+
+This suggests that considering additional moves provides a significant
+advantage over using only storage and side-stone information. In Mancala,
+earning an additional turn can allow a player to make multiple consecutive
+moves and potentially increase the number of stones placed in storage.
+
+\subsection{Heuristic 3 vs. Heuristic 4}
+
+The matchups between $H_3$ and $H_4$ resulted in a 50--50 split in both
+player arrangements.
+
+Thus, adding captured stones to the factors already considered by $H_3$
+did not produce a measurable advantage over $H_3$ under the tested
+conditions.
+
+\subsection{Heuristic 2 vs. Heuristic 4}
+
+The matchups between $H_2$ and $H_4$ also resulted in a 50--50 split.
+
+Although $H_4$ contains additional information about earned moves and
+captured stones, this additional information did not result in a clear
+advantage over $H_2$ in these simulations.
+
+\subsection{Heuristic 5: Furthest Valid Pit}
+
+$H_5$, which evaluates the furthest currently available pit, lost all games
+against $H_1$, $H_2$, $H_3$, and $H_4$.
+
+When $H_5$ was Player 1 against any of these four heuristics, Player 2 won
+all 100 games. Conversely, when $H_5$ was Player 2, Player 1 won all
+100 games.
+
+This indicates that the furthest-valid-pit information alone is not sufficient
+to compete with heuristics that directly consider storage and the overall
+distribution of stones.
+
+\subsection{Heuristic 6: Stones Close to Storage}
+
+$H_6$, which evaluates the positional distribution of stones based on their
+distance from storage, also lost all games against $H_1$, $H_2$, $H_3$,
+and $H_4$.
+
+Therefore, although $H_6$ incorporates more detailed positional information
+than $H_5$, this information alone was not sufficient to outperform the
+storage-based heuristics in the tested games.
+
+\subsection{Heuristic 5 vs. Heuristic 6}
+
+The matchup between $H_5$ and $H_6$ produced a clear result.
+
+When $H_5$ was Player 1 and $H_6$ was Player 2, $H_6$ won all 100 games.
+When $H_6$ was Player 1 and $H_5$ was Player 2, $H_6$ again won all
+100 games.
+
+Therefore, $H_6$ consistently outperformed $H_5$ in both player arrangements.
+
+This suggests that evaluating the weighted positional distribution of stones
+provides more useful information than considering only the furthest currently
+available pit.
+
+\section{Overall Findings}
+
+The experiments demonstrate that the choice of heuristic has a significant effect
+on the performance of the Mancala agent.
+
+The main observations are:
+
+\begin{itemize}
+    \item $H_1$ provides a basic evaluation based only on the current storage
+    advantage.
+    
+    \item $H_2$ improves upon $H_1$ by additionally considering the number of
+    stones remaining on both sides.
+    
+    \item $H_3$ performs strongly by additionally considering earned additional
+    moves.
+    
+    \item $H_4$ incorporates captured stones in addition to the factors considered
+    by $H_3$, but did not show a measurable advantage over $H_3$ in the tested
+    matchups.
+    
+    \item $H_5$ provides information about the furthest currently available pit,
+    but performs poorly when used independently against the stronger
+    storage-based heuristics.
+    
+    \item $H_6$ provides a more detailed positional evaluation by considering
+    the distribution of stones relative to storage.
+    
+    \item $H_6$ consistently outperforms $H_5$, showing that the weighted
+    positional evaluation provides more useful information than the furthest
+    valid pit alone.
+\end{itemize}
+
+Among the first four heuristics, $H_3$ and $H_4$ showed the strongest overall
+performance. Both defeated $H_1$ and $H_2$ in their direct matchups, while
+$H_3$ and $H_4$ produced an even result against each other.
+
+The positional heuristics $H_5$ and $H_6$ were substantially weaker than
+the first four heuristics in the tested experiments. However, $H_6$ was
+clearly stronger than $H_5$.
+
+Overall, the results suggest that combining multiple aspects of the game state,
+such as storage advantage, side-stone count, and additional moves, provides
+a stronger basis for evaluating Mancala positions than relying only on a
+single positional characteristic.
+
+\section{Conclusion}
+
+Six heuristic functions were implemented and evaluated using 100-game
+computer-versus-computer simulations with Minimax search at depth 4.
+
+The results show that incorporating additional game-state information can
+significantly improve the quality of a heuristic. In particular, adding
+side-stone information in $H_2$ and additional-move information in $H_3$
+produced clear improvements over the simpler storage-based heuristic.
+
+Adding captured stones in $H_4$ did not result in a further measurable
+improvement over $H_3$ under the tested conditions.
+
+The positional heuristics $H_5$ and $H_6$ performed significantly worse
+than the storage-based heuristics. However, $H_6$, which evaluates the
+weighted distribution of stones relative to storage, consistently defeated
+$H_5$, which considers only the furthest valid pit.
+
+Based on the conducted experiments, $H_3$ and $H_4$ demonstrated the
+strongest performance among the six heuristics. They were consistently
+successful against the simpler heuristics, while their direct matchup
+resulted in an even split.
+
+Therefore, under the given Minimax depth and experimental setup, the
+results indicate that heuristics combining several important aspects of
+the game state are more effective than heuristics based primarily on
+individual positional characteristics.
+
+\end{document}

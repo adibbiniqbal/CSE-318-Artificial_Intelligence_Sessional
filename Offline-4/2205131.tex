@@ -1,0 +1,474 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{teal},
+    backgroundcolor=\color{gray!5}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{TSP: Greedy \& Simulated Annealing}
+\lhead{AI Assignment 4}
+\cfoot{\thepage}
+
+\title{\textbf{Travelling Salesman Problem\\ Using Greedy Technique and Simulated Annealing}}
+\author{2205131 - Adib Bin Iqbal \\ Department of Computer Science and Engineering \\ Bangladesh University of Engineering and Technology (BUET)}
+\date{September 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report presents the design, implementation, and experimental evaluation of two algorithms for the Travelling Salesman Problem (TSP): a deterministic Nearest-Neighbor Greedy heuristic and a probabilistic Simulated Annealing (SA) metaheuristic based on 2-opt segment reversal. Both algorithms are tested on five TSP instances of increasing size (10, 20, 50, 100, and 200 cities), with SA run under \texttt{iterPerTemp}$=200$ and \texttt{maxIter}$=100{,}000$. We study the effect of the initial temperature $T_0$, the cooling rate $\alpha$, and the choice of initial solution (random versus greedy) on solution quality and running time. The results confirm that while the Greedy heuristic is fast and deterministic, it frequently gets trapped in locally optimal tours; Simulated Annealing improves upon these tours by as much as 15.4\% when its parameters are chosen appropriately. Analyzing the cooling schedule quantitatively reveals a genuine ``sweet spot'': the best cooling rate is neither the fastest one that converges nor the slowest one in principle, but the \emph{slowest rate that still reliably completes its schedule} within the iteration budget, since this maximizes the number of properly-annealed search steps. In our experiments $\alpha=0.95$ occupies this sweet spot and is the only setting that recovers a meaningful improvement over Greedy on the largest (200-city) instance, while an even slower rate ($\alpha=0.995$) fails to converge at all under the same budget and performs \emph{worse} than the Greedy tour --- sometimes catastrophically so, especially when combined with a random initial solution on larger instances.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+The Travelling Salesman Problem (TSP) is a classical NP-hard combinatorial optimization problem: given $N$ cities and the cost of travel between every pair of cities, find the minimum-cost tour that visits every city exactly once and returns to the starting city. Because exact solutions require $O(N!)$ or, with dynamic programming, $O(N^2 2^N)$ time and space, exact methods are infeasible beyond a few dozen cities. This assignment therefore studies two heuristic approaches:
+
+\begin{enumerate}
+    \item \textbf{Greedy Technique (Nearest Neighbor)} --- a fast, deterministic construction heuristic.
+    \item \textbf{Simulated Annealing (SA)} --- a probabilistic local-search metaheuristic capable of escaping local optima.
+\end{enumerate}
+
+The goal of the assignment is not simply to produce short tours, but to understand and experimentally demonstrate the trade-offs between a deterministic constructive heuristic and a randomized improvement heuristic, including the sensitivity of Simulated Annealing to its control parameters.
+
+% =====================================================================
+\section{Problem Representation and Input Handling}
+% =====================================================================
+
+\subsection{Input Format}
+The program reads an integer $N$ (number of cities) followed by an $N \times N$ cost matrix $C$, where $C[i][j]$ is the cost of travelling from city $i$ to city $j$. The matrix satisfies $C[i][i]=0$ and all other entries are positive; the matrix may be symmetric or asymmetric. All tours are required to start (and end) at City 0.
+
+\subsection{Tour Representation}
+A tour is represented internally as a list/array of city indices of length $N$, with position 0 always fixed to City 0, e.g.
+\[
+\texttt{[0, 3, 1, 4, 2]} \quad \Longrightarrow \quad 0 \rightarrow 3 \rightarrow 1 \rightarrow 4 \rightarrow 2 \rightarrow 0 .
+\]
+The total cost of a tour is the sum of the costs of consecutive edges, including the final edge that returns to City 0:
+\[
+\text{Cost}(\text{tour}) = \sum_{k=0}^{N-2} C[\text{tour}[k]][\text{tour}[k+1]] \;+\; C[\text{tour}[N-1]][\text{tour}[0]].
+\]
+
+\subsection{Core Modules}
+The implementation is organized into the following functions, as required by the specification:
+\begin{itemize}[nosep]
+    \item \texttt{readInput()} --- parses $N$ and the cost matrix from the input file.
+    \item \texttt{calculateTourCost(tour)} --- computes the total cost of a candidate tour.
+    \item \texttt{greedyTSP()} --- builds a tour using the Nearest-Neighbor heuristic.
+    \item \texttt{generateRandomTour()} --- builds a random permutation of cities $1 \dots N-1$ with City 0 fixed first.
+    \item \texttt{generateNeighbor(tour)} --- produces a neighboring tour via 2-opt segment reversal.
+    \item \texttt{simulatedAnnealing(initialTour)} --- runs the SA search and returns the best tour found.
+    \item \texttt{printResults()} --- formats and prints the required output for both algorithms.
+\end{itemize}
+
+\medskip
+\noindent No separate \texttt{validateTour()} function is implemented; instead, correctness is guaranteed structurally by construction. \texttt{greedyTSP()} builds the tour by marking each city visited exactly once via a boolean array, so no city can be revisited. \texttt{generateRandomTour()} initializes the array to the identity permutation $[0,1,\dots,N-1]$ and shuffles only the sub-range \texttt{[1, N-1]}, so City 0 stays fixed at position 0 and every other city appears exactly once. \texttt{generateNeighbor()} reverses a contiguous sub-array in place, which permutes existing elements without adding, removing, or duplicating any city. Finally, \texttt{calculateTourCost()} sums \texttt{costMatrix[tour[i]][tour[(i+1) \% n]]} over all $i$, so the wrap-around term $i = n-1 \to 0$ automatically adds the return edge to City 0 without needing a separate check. Together, these guarantees mean every tour handled by the program is valid by construction.
+
+% =====================================================================
+\section{Part A: Greedy Technique (Nearest Neighbor)}
+% =====================================================================
+
+\subsection{Algorithm}
+Starting at City 0, the Greedy heuristic repeatedly moves to the nearest unvisited city until all cities have been visited, and then returns to City 0:
+
+\begin{enumerate}[nosep]
+    \item Mark City 0 as visited; set it as the current city.
+    \item While unvisited cities remain: among all unvisited cities, select the one with minimum cost from the current city, move to it, and mark it visited.
+    \item After all cities are visited, add the edge back to City 0.
+    \item Return the constructed tour and its total cost.
+\end{enumerate}
+
+\subsection{Key Observation}
+The Greedy heuristic makes a locally optimal choice at every step, but this does not guarantee a globally optimal tour: an early cheap move can strand the salesman far from the remaining unvisited cities later in the tour, forcing an expensive edge near the end. This limitation is visible directly in our experimental results (Section~\ref{sec:exp1}), where Simulated Annealing improves on the Greedy tour by up to 14\% on several instances.
+
+% =====================================================================
+\section{Part B: Simulated Annealing}
+% =====================================================================
+
+\subsection{Motivation}
+Simulated Annealing is inspired by the physical annealing process in metallurgy, in which a material is heated and then slowly cooled so that its atoms settle into a low-energy configuration. In the optimization analogue, a tour corresponds to a physical state, the tour cost corresponds to energy, and a control parameter called \emph{temperature} governs the probability of moving to a worse state. Unlike the Greedy heuristic, SA can accept a temporarily worse tour, which allows it to escape local optima that would trap a purely greedy or hill-climbing search.
+
+\subsection{Initial Solution}
+Both initialization strategies described in the specification were implemented:
+\begin{itemize}[nosep]
+    \item \textbf{Random Initialization} --- a random permutation of cities $1, \dots, N-1$ is generated, with City 0 fixed at the start of the tour.
+    \item \textbf{Greedy Initialization} --- the tour produced by \texttt{greedyTSP()} is used as the SA starting point.
+\end{itemize}
+Both methods were implemented and compared; the results are reported in Section~\ref{sec:exp4}.
+
+\subsection{Neighborhood Generation: 2-opt Segment Reversal}
+Given the current tour, a neighbor is generated by choosing two positions $1 \le i < j < N$ (City 0's position is never disturbed) and reversing the segment of the tour between them. For example, reversing the segment containing cities $2,3,4$ in the tour
+\[
+0 \to 1 \to 2 \to 3 \to 4 \to 5 \to 0
+\]
+produces
+\[
+0 \to 1 \to 4 \to 3 \to 2 \to 5 \to 0 .
+\]
+This operation always yields a valid tour, since it is simply a permutation of the same set of cities.
+
+\subsection{Acceptance Rule}
+Let $C_{\text{current}}$ be the cost of the current tour and $C_{\text{new}}$ the cost of the candidate neighbor, and let $\Delta = C_{\text{new}} - C_{\text{current}}$.
+\begin{itemize}[nosep]
+    \item If $\Delta \le 0$ (the neighbor is at least as good), it is accepted unconditionally.
+    \item If $\Delta > 0$ (the neighbor is worse), it is accepted with probability
+    \[
+    P = e^{-\Delta / T},
+    \]
+    where $T$ is the current temperature. A uniform random number $r \in [0,1]$ is drawn, and the worse solution is accepted if $r < P$.
+\end{itemize}
+This rule makes SA more likely to accept worse moves when $T$ is high (encouraging exploration) and less likely as $T$ decreases (encouraging convergence).
+
+\subsection{Cooling Schedule}
+A geometric cooling schedule is used:
+\[
+T_{\text{new}} = \alpha \, T_{\text{current}}, \qquad 0 < \alpha < 1.
+\]
+The temperature is reduced after every \texttt{iterPerTemp} inner-loop iterations, and the search terminates once $T < T_{\min}$ or the maximum number of iterations \texttt{maxIter} is reached. All of these are function parameters of \texttt{simulatedAnnealing()}, so they can be changed freely without touching the algorithm's code. The values used for the experiments in this report are:
+\begin{itemize}[nosep]
+    \item Initial temperature $T_0$ (varied: 100, 1000, 5000)
+    \item Cooling rate $\alpha$ (varied: 0.90, 0.95, 0.995)
+    \item Minimum temperature $T_{\min} = 0.001$
+    \item Iterations per temperature level (\texttt{iterPerTemp}) $= 200$
+    \item Maximum total iterations (\texttt{maxIter}) $= 100{,}000$
+    \item Random seed, incremented per repeated run ($42 + r$ for run $r = 0,\dots,4$) so that repeated trials are reproducible individually while still differing from one another
+\end{itemize}
+
+With \texttt{iterPerTemp}$=200$ and \texttt{maxIter}$=100{,}000$, the search can complete up to $\lfloor 100{,}000/200 \rfloor = 500$ temperature levels before the iteration cap is reached. This is the parameter configuration used consistently throughout \texttt{runExperimentsCSV()} for every one of the $2 \times 3 \times 3 \times 5 \times 5 = 450$ SA runs in the sweep (2 initialization types $\times$ 3 values of $T_0$ $\times$ 3 values of $\alpha$ $\times$ 5 test instances $\times$ 5 repeated trials), and it is the configuration used for all cooling-schedule calculations in Section~\ref{sec:coolrate-quant}.
+
+% =====================================================================
+\section{Experimental Setup}
+% =====================================================================
+Five TSP instances were generated and tested, following the recommended instance sizes:
+
+\begin{table}[H]
+\centering
+\caption{Test instances used in the experiments}
+\begin{tabular}{lc}
+\toprule
+Instance & Number of Cities \\
+\midrule
+Test1 (Small) & 10 \\
+Test2 (Small-Medium) & 20 \\
+Test3 (Medium) & 50 \\
+Test4 (Large) & 100 \\
+Test5 (Larger) & 200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All cost matrices were self-generated (randomly generated pairwise costs, not required to be symmetric). Every Simulated Annealing configuration was executed 5 times with independent random seeds, and we report the best, average, and worst tour cost obtained over those 5 runs, together with the execution time. All timings were measured on the same machine under identical conditions, so relative comparisons between configurations are meaningful even though absolute values are implementation- and hardware-dependent.
+
+% =====================================================================
+\section{Experiment 1: Greedy vs.\ Simulated Annealing}
+\label{sec:exp1}
+% =====================================================================
+Table~\ref{tab:exp1} compares the Greedy tour cost against the best Simulated Annealing result for each instance, using a representative, well-performing SA configuration ($T_0 = 1000$, $\alpha = 0.9$, greedy-initialized). Improvement percentage is computed as
+\[
+\text{Improvement} = \frac{C_{\text{Greedy}} - C_{\text{SA}}}{C_{\text{Greedy}}} \times 100\%.
+\]
+
+\begin{table}[H]
+\centering
+\caption{Greedy vs.\ Simulated Annealing ($T_0=1000$, $\alpha=0.9$, greedy initialization)}
+\label{tab:exp1}
+\begin{tabular}{lccccccc}
+\toprule
+Instance & Cities & Greedy & SA Best & SA Avg. & Improve.\ (\%) & G Time (s) & SA Time (s) \\
+\midrule
+Test1 & 10  & 207 & 178 & 178.0 & 14.01\% & 0.0000 & 0.0088 \\
+Test2 & 20  & 197 & 195 & 195.0 & 1.02\%  & 0.0000 & 0.0115 \\
+Test3 & 50  & 323 & 285 & 286.2 & 11.76\% & 0.0000 & 0.0205 \\
+Test4 & 100 & 486 & 442 & 453.4 & 9.05\%  & 0.0002 & 0.0345 \\
+Test5 & 200 & 686 & 686 & 686.0 & 0.00\%  & 0.0008 & 0.0614 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion}
+For the small instance (Test1, $N=10$), SA improves the Greedy tour by 14.01\%, clearly demonstrating that the Greedy tour is not globally optimal and that 2-opt-based local search can substantially repair the ``expensive last edge'' problem inherent to Nearest Neighbor construction. For the medium instances (Test2, Test3, Test4) SA still improves on Greedy, with Test4 ($N=100$) improving by 9.05\% under this configuration. For the largest instance (Test5, $N=200$) SA under $\alpha=0.9$ still does not improve on the Greedy tour at all (0.00\%). As shown quantitatively in Section~\ref{sec:coolrate-quant}, this is not a matter of running out of iterations in an absolute sense --- $\alpha=0.9$ comfortably finishes its full cooling schedule using only $\approx$26,200 of the 100,000 available iterations --- but of the 2-opt neighborhood of a 200-city tour ($\binom{199}{2} \approx 19{,}700$ possible reversals) being large enough that even a fully-converged run with this $\alpha$ does not sample it densely enough to reliably stumble onto one of the few remaining improving moves via pure random selection. Section~\ref{sec:coolrate-quant} shows that using a slightly slower (but still convergent) cooling rate, $\alpha=0.95$, resolves this and recovers a real, non-zero improvement on Test5.
+
+Execution time also grows with $N$ for both algorithms, but the growth rate is markedly different: Greedy's time grows roughly quadratically as expected from its $O(N^2)$ complexity, while SA's time grows more mildly with $N$, since the number of iterations executed for a fixed $\alpha$ and $T_0$ is set almost entirely by the cooling schedule (independent of $N$) and only the per-iteration cost-evaluation work, $O(N)$ per call to \texttt{calculateTourCost()}, scales with instance size.
+
+% =====================================================================
+\section{Experiment 2: Effect of Initial Temperature}
+% =====================================================================
+Table~\ref{tab:exp2} fixes $\alpha = 0.9$ and greedy initialization while varying $T_0 \in \{100, 1000, 5000\}$.
+
+\begin{table}[H]
+\centering
+\caption{Effect of initial temperature $T_0$ (fixed $\alpha=0.9$, greedy initialization)}
+\label{tab:exp2}
+\begin{tabular}{lcccccc}
+\toprule
+Instance & Cities & $T_0$ & SA Best & SA Avg. & Improve.\ (\%) & SA Time (s) \\
+\midrule
+Test1 & 10  & 100  & 178 & 178.0 & 14.01\% & 0.0096 \\
+Test1 & 10  & 1000 & 178 & 178.0 & 14.01\% & 0.0088 \\
+Test1 & 10  & 5000 & 178 & 178.0 & 14.01\% & 0.0096 \\
+\midrule
+Test2 & 20  & 100  & 195 & 195.0 & 1.02\%  & 0.0096 \\
+Test2 & 20  & 1000 & 195 & 195.0 & 1.02\%  & 0.0115 \\
+Test2 & 20  & 5000 & 195 & 195.0 & 1.02\%  & 0.0131 \\
+\midrule
+Test3 & 50  & 100  & 281 & 287.6 & 13.00\% & 0.0172 \\
+Test3 & 50  & 1000 & 285 & 286.2 & 11.76\% & 0.0205 \\
+Test3 & 50  & 5000 & 284 & 287.2 & 12.07\% & 0.0230 \\
+\midrule
+Test4 & 100 & 100  & 427 & 440.2 & 12.14\% & 0.0290 \\
+Test4 & 100 & 1000 & 442 & 453.4 & 9.05\%  & 0.0345 \\
+Test4 & 100 & 5000 & 434 & 445.8 & 10.70\% & 0.0386 \\
+\midrule
+Test5 & 200 & 100  & 686 & 686.0 & 0.00\%  & 0.0519 \\
+Test5 & 200 & 1000 & 686 & 686.0 & 0.00\%  & 0.0614 \\
+Test5 & 200 & 5000 & 686 & 686.0 & 0.00\%  & 0.0686 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion}
+\begin{itemize}
+    \item \textbf{Exploration:} Higher $T_0$ increases the acceptance probability of worse moves early in the run, giving more exploration before the schedule converges.
+    \item \textbf{Acceptance of worse solutions:} All three $T_0$ values fully converge under $\alpha=0.9$ (Section~\ref{sec:coolrate-quant} shows this needs only 109--146 temperature levels, well inside the 500 available), so the practical difference between them here is how many levels --- and hence how many total iterations --- are spent before $T$ drops below $T_{\min}$: $T_0=100$ needs $\approx$21,900 iterations, $T_0=1000$ needs $\approx$26,200, and $T_0=5000$ needs $\approx$29,300.
+    \item \textbf{Final solution quality:} Interestingly, the smallest $T_0=100$ gives the best or tied-best result on three of the five instances (Test3, Test4, and matching on Test1/Test2/Test5). This is because a lower $T_0$ spends a larger fraction of its (shorter) run at already-low, selective temperatures, concentrating iterations on refining a good tour rather than on early, largely undirected high-temperature wandering. For the largest instance (Test5), $T_0$ makes no difference at all under $\alpha=0.9$: as discussed in Section~\ref{sec:coolrate-quant}, this is a neighborhood-coverage limitation of $\alpha=0.9$ itself at $N=200$, not something $T_0$ can fix.
+    \item \textbf{Execution time:} Time increases with $T_0$, consistent with the larger number of temperature levels (and hence iterations) needed to cool from a higher starting point down to the same $T_{\min}$.
+\end{itemize}
+
+% =====================================================================
+\section{Experiment 3: Effect of Cooling Rate}
+% =====================================================================
+Table~\ref{tab:exp3} fixes $T_0 = 1000$ and greedy initialization while varying $\alpha \in \{0.90, 0.95, 0.995\}$.
+
+\begin{table}[H]
+\centering
+\caption{Effect of cooling rate $\alpha$ (fixed $T_0=1000$, greedy initialization)}
+\label{tab:exp3}
+\begin{tabular}{lcccccc}
+\toprule
+Instance & Cities & $\alpha$ & SA Best & SA Avg. & Improve.\ (\%) & SA Time (s) \\
+\midrule
+Test1 & 10  & 0.90  & 178 & 178.0 & 14.01\% & 0.0088 \\
+Test1 & 10  & 0.95  & 178 & 178.0 & 14.01\% & 0.0175 \\
+Test1 & 10  & 0.995 & 178 & 178.8 & 14.01\% & 0.0333 \\
+\midrule
+Test2 & 20  & 0.90  & 195 & 195.0 & 1.02\%  & 0.0115 \\
+Test2 & 20  & 0.95  & 195 & 195.0 & 1.02\%  & 0.0237 \\
+Test2 & 20  & 0.995 & 197 & 197.0 & 0.00\%  & 0.0443 \\
+\midrule
+Test3 & 50  & 0.90  & 285 & 286.2 & 11.76\% & 0.0205 \\
+Test3 & 50  & 0.95  & 279 & 285.8 & 13.62\% & 0.0419 \\
+Test3 & 50  & 0.995 & 323 & 323.0 & 0.00\%  & 0.0785 \\
+\midrule
+Test4 & 100 & 0.90  & 442 & 453.4 & 9.05\%  & 0.0345 \\
+Test4 & 100 & 0.95  & 411 & 435.4 & 15.43\% & 0.0718 \\
+Test4 & 100 & 0.995 & 486 & 486.0 & 0.00\%  & 0.1318 \\
+\midrule
+Test5 & 200 & 0.90  & 686 & 686.0 & 0.00\%  & 0.0614 \\
+Test5 & 200 & 0.95  & 647 & 678.2 & 5.69\%  & 0.1245 \\
+Test5 & 200 & 0.995 & 686 & 686.0 & 0.00\%  & 0.2322 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For comparison, Table~\ref{tab:exp3b} repeats the same sweep with a \emph{random} initial tour instead of the greedy one, which exposes the interaction between cooling rate and initial solution far more dramatically.
+
+\begin{table}[H]
+\centering
+\caption{Effect of cooling rate $\alpha$ (fixed $T_0=1000$, random initialization)}
+\label{tab:exp3b}
+\begin{tabular}{lcccccc}
+\toprule
+Instance & Cities & $\alpha$ & SA Best & SA Avg. & Improve.\ (\%) & SA Time (s) \\
+\midrule
+Test1 & 10  & 0.90  & 178  & 178.0  & 14.01\%   & 0.0086 \\
+Test1 & 10  & 0.95  & 178  & 178.0  & 14.01\%   & 0.0176 \\
+Test1 & 10  & 0.995 & 178  & 179.2  & 14.01\%   & 0.0335 \\
+\midrule
+Test2 & 20  & 0.90  & 195  & 199.0  & 1.02\%    & 0.0116 \\
+Test2 & 20  & 0.95  & 195  & 195.0  & 1.02\%    & 0.0236 \\
+Test2 & 20  & 0.995 & 311  & 321.0  & $-$57.87\% & 0.0451 \\
+\midrule
+Test3 & 50  & 0.90  & 281  & 289.4  & 13.00\%   & 0.0206 \\
+Test3 & 50  & 0.95  & 283  & 287.6  & 12.38\%   & 0.0446 \\
+Test3 & 50  & 0.995 & 916  & 967.6  & $-$183.59\% & 0.0782 \\
+\midrule
+Test4 & 100 & 0.90  & 440  & 446.2  & 9.47\%    & 0.0346 \\
+Test4 & 100 & 0.95  & 419  & 429.8  & 13.79\%   & 0.0710 \\
+Test4 & 100 & 0.995 & 2159 & 2188.2 & $-$344.24\% & 0.1324 \\
+\midrule
+Test5 & 200 & 0.90  & 810  & 836.8  & $-$18.08\% & 0.0612 \\
+Test5 & 200 & 0.95  & 674  & 686.2  & 1.75\%    & 0.1249 \\
+Test5 & 200 & 0.995 & 4545 & 4576.2 & $-$562.54\% & 0.2329 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Quantitative Explanation: Convergence, Coverage, and the ``Sweet Spot''}
+\label{sec:coolrate-quant}
+The results above can be explained precisely from the sweep parameters in \texttt{runExperimentsCSV()}: $T_0=1000$, $T_{\min}=0.001$, \texttt{iterPerTemp}$=200$, \texttt{maxIter}$=100{,}000$. This budget allows at most
+\[
+L_{\text{avail}} = \left\lfloor \frac{\texttt{maxIter}}{\texttt{iterPerTemp}} \right\rfloor = \left\lfloor \frac{100{,}000}{200} \right\rfloor = 500
+\]
+temperature levels to be completed, regardless of $\alpha$. The number of levels actually \emph{required} to cool from $T_0$ down to $T_{\min}$ under the geometric schedule $T_{\text{new}} = \alpha\,T_{\text{current}}$ is
+\[
+L_{\text{needed}} = \frac{\ln(T_{\min}/T_0)}{\ln \alpha}, \qquad \text{and the total iterations this consumes are } L_{\text{needed}} \times \texttt{iterPerTemp}.
+\]
+Table~\ref{tab:cooling-quant} compares $L_{\text{needed}}$ against the 500 levels available at $T_0=1000$, together with the resulting number of iterations actually executed and the temperature reached when the run ends.
+
+\begin{table}[H]
+\centering
+\caption{Temperature levels needed vs.\ available (100,000-iteration budget, \texttt{iterPerTemp}=200, $T_0=1000$)}
+\label{tab:cooling-quant}
+\begin{tabular}{ccccc}
+\toprule
+$\alpha$ & Levels needed & Converges? & Iterations actually run & Final temperature \\
+\midrule
+0.90  & 131  & Yes & $\approx 26{,}200$ & $T_{\min}=0.001$ (fully cooled) \\
+0.95  & 269  & Yes & $\approx 53{,}900$ & $T_{\min}=0.001$ (fully cooled) \\
+0.995 & 2756 & No  & $100{,}000$ (cap reached) & $\approx 81.6$ (barely cooled) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This table reveals a more subtle and more interesting story than ``slow cooling always fails.'' All three settings are visibly different in \emph{how much genuine, converging search} they perform:
+
+\begin{itemize}
+    \item \textbf{$\alpha=0.995$ still fails to converge}, even with the larger 100{,}000-iteration budget: it needs 2756 levels but only 500 are available, so it exhausts the entire budget and ends at $T\approx 81.6$ --- five times cooler than the $T\approx367$ reached under the previous, smaller budget, but still far from $T_{\min}$. At $T=81.6$, the acceptance probability for a moderately bad move ($\Delta=10$) is $e^{-10/81.6}\approx0.886$: still overwhelmingly likely to accept a worse move, so the search is still close to an unconverged random walk. This is why $\alpha=0.995$ continues to reproduce a Greedy-tied 0\% improvement with greedy initialization (Table~\ref{tab:exp3}) and the same catastrophic degradation with random initialization (Table~\ref{tab:exp3b}, e.g.\ Test5 finishing 562\% worse than Greedy) as seen with the smaller budget --- the larger budget helps, but not nearly enough to fix an $\alpha$ this close to 1.
+    \item \textbf{$\alpha=0.90$ converges comfortably}, using only $\approx$26,200 of the 100,000 available iterations before the loop exits on $T<T_{\min}$.
+    \item \textbf{$\alpha=0.95$ also converges}, but --- because it decays more slowly --- it needs roughly \emph{twice as many} iterations to get there ($\approx$53,900 vs.\ $\approx$26,200). Crucially, \textbf{both runs fully anneal, but $\alpha=0.95$ spends about $2\times$ more total, genuinely-converging search effort doing so.}
+\end{itemize}
+
+\paragraph{Why this produces a ``sweet spot'' at $\alpha=0.95$ rather than at $\alpha=0.90$.} Since both $\alpha=0.90$ and $\alpha=0.95$ complete their schedules, the deciding factor between them is no longer convergence but \emph{coverage} of the 2-opt neighborhood, whose size is $\binom{N-1}{2}$. More total annealed iterations means more distinct 2-opt moves are proposed (and, near the end of the run, more of the improving ones among them are found and kept) before the search settles. Table~\ref{tab:sweet-spot} makes this direct comparison for greedy-initialized runs at $T_0=1000$.
+
+\begin{table}[H]
+\centering
+\caption{$\alpha=0.90$ vs.\ $\alpha=0.95$ under a fully-converging budget (greedy init, $T_0=1000$)}
+\label{tab:sweet-spot}
+\begin{tabular}{lccccc}
+\toprule
+Instance & Cities & \multicolumn{2}{c}{$\alpha=0.90$ ($\approx$26,200 iters)} & \multicolumn{2}{c}{$\alpha=0.95$ ($\approx$53,900 iters)} \\
+ & & SA Best & Improve.\ (\%) & SA Best & Improve.\ (\%) \\
+\midrule
+Test1 & 10  & 178 & 14.01\% & 178 & 14.01\% \\
+Test2 & 20  & 195 & 1.02\%  & 195 & 1.02\% \\
+Test3 & 50  & 285 & 11.76\% & 279 & 13.62\% \\
+Test4 & 100 & 442 & 9.05\%  & 411 & \textbf{15.43\%} \\
+Test5 & 200 & 686 & 0.00\%  & 647 & \textbf{5.69\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For the two smallest instances the 2-opt neighborhood is tiny enough ($\binom{9}{2}=36$ and $\binom{19}{2}=171$) that even the smaller iteration count of $\alpha=0.90$ already covers it many times over, so both settings tie. From $N=50$ upward, however, $\alpha=0.95$ consistently wins --- and by a wide margin for the two largest instances, where it is the \emph{only} greedy-initialized cooling rate in Table~\ref{tab:exp3} that manages to beat the Greedy tour on Test5 at all. This identifies a genuine ``sweet spot'': the best cooling rate is not the fastest one that converges (which wastes iterations finishing too early) nor the slowest one on principle (which may fail to converge at all), but the \emph{slowest rate that still reliably converges within the available budget} --- because that maximizes the number of genuinely temperature-annealed proposals the search gets to make.
+
+\begin{itemize}
+    \item \textbf{With a greedy initial tour} (Table~\ref{tab:exp3}), the practical ranking is now $\alpha=0.95 > \alpha=0.90 > \alpha=0.995$ on the two largest instances, reversing the earlier ($\alpha=0.90$ best) ordering seen under the smaller 20,000-iteration budget: with more total budget available, the extra iterations are better spent on a moderately slower schedule that still finishes.
+    \item \textbf{With a random initial tour} (Table~\ref{tab:exp3b}), the same pattern holds for $\alpha=0.90$ vs.\ $\alpha=0.95$ (both converge; $\alpha=0.95$ is equal or better on every instance), while $\alpha=0.995$ remains far worse than either, for the same non-convergence reason as above --- confirming that the initial-solution choice does not change which cooling rates converge, only how badly a non-converging one fails.
+    \item \textbf{Computational cost:} the price of the sweet spot is time: $\alpha=0.95$ takes roughly $2\times$ as long as $\alpha=0.90$ (e.g.\ 0.1245s vs.\ 0.0614s on Test5), since it genuinely executes about twice as many iterations to complete its schedule. $\alpha=0.995$ is slower still in absolute terms (using the full 100,000-iteration cap every time) despite this extra time buying almost no improvement in solution quality.
+\end{itemize}
+
+% =====================================================================
+\section{Experiment 4: Random vs.\ Greedy Initialization}
+\label{sec:exp4}
+% =====================================================================
+Table~\ref{tab:exp4} compares Random and Greedy initial solutions under the fast-cooling configuration ($T_0=1000$, $\alpha=0.9$) that performed well and stably in the previous experiments, over 5 independent runs per configuration.
+
+\begin{table}[H]
+\centering
+\caption{Random vs.\ Greedy initialization ($T_0=1000$, $\alpha=0.9$, best/avg/worst of 5 runs)}
+\label{tab:exp4}
+\begin{tabular}{lclcccc}
+\toprule
+Instance & Cities & Init.\ Method & Best & Avg. & Worst & Avg.\ Time (s) \\
+\midrule
+Test1 & 10  & Greedy & 178 & 178.0 & 178 & 0.0088 \\
+Test1 & 10  & Random & 178 & 178.0 & 178 & 0.0086 \\
+\midrule
+Test2 & 20  & Greedy & 195 & 195.0 & 195 & 0.0115 \\
+Test2 & 20  & Random & 195 & 199.0 & 207 & 0.0116 \\
+\midrule
+Test3 & 50  & Greedy & 285 & 286.2 & 289 & 0.0205 \\
+Test3 & 50  & Random & 281 & 289.4 & 295 & 0.0206 \\
+\midrule
+Test4 & 100 & Greedy & 442 & 453.4 & 464 & 0.0345 \\
+Test4 & 100 & Random & 440 & 446.2 & 451 & 0.0346 \\
+\midrule
+Test5 & 200 & Greedy & 686 & 686.0 & 686 & 0.0614 \\
+Test5 & 200 & Random & 810 & 836.8 & 890 & 0.0612 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion}
+For small and medium instances (Test1--Test4), Random and Greedy initialization under this well-tuned, fast-cooling configuration reach very similar final costs, and Random initialization is occasionally slightly \emph{better} (Test3, Test4) --- because with a well-matched, fully-converging cooling schedule, the search has enough iterations to escape the basin of attraction of a mediocre random start and explore the space more broadly than a greedy start, which begins already close to a local optimum and may be harder to move away from.
+
+For the largest instance (Test5, $N=200$), however, Greedy initialization clearly dominates: even though $\alpha=0.9$ fully converges regardless of the starting tour (Section~\ref{sec:coolrate-quant}), the sheer size of the 2-opt neighborhood at $N=200$ means the search cannot travel far enough from a poor random start to fully repair it within $\approx$26,200 iterations, finishing at an average cost of 836.8 --- about 22\% worse than the Greedy tour it started below. Starting from Greedy instead gives SA a strong floor (cost 686) that this configuration is never able to improve on, but never falls below either. This reinforces the same conclusion as before: \textbf{greedy initialization is the safer choice as $N$ grows}, since a fixed iteration budget is comparatively far more sufficient for repairing a good starting point than for fully repairing a poor one from scratch. As Table~\ref{tab:exp3b} shows, switching to $\alpha=0.95$ (still within the converging regime, Section~\ref{sec:coolrate-quant}) narrows this gap considerably --- Random initialization at $\alpha=0.95$ reaches 686.2 on average on Test5, essentially matching Greedy initialization --- confirming that the random-vs-greedy gap on large instances is really a symptom of insufficient annealed search, not an intrinsic weakness of random starts.
+
+% =====================================================================
+\section{Complexity Analysis}
+% =====================================================================
+
+\subsection{Greedy Technique}
+At each of the $N-1$ steps after the start, the algorithm scans all remaining unvisited cities to find the nearest one, an $O(N)$ operation using a simple linear scan of an array of size up to $N$. Over the whole construction this gives
+\[
+\sum_{k=1}^{N-1} O(N-k) = O(N^2)
+\]
+time complexity, and $O(N^2)$ space to store the cost matrix. This matches the experimentally observed growth of Greedy execution time in Table~\ref{tab:exp1}, which increases roughly quadratically with $N$ (from $\approx 0.0000\,$s at $N=10$ to $0.0008\,$s at $N=200$, a $\sim\!64\times$ slowdown for a $20\times$ increase in $N$, consistent with $N^2$ scaling once measurement noise at very small $N$ is discounted).
+
+\subsection{Simulated Annealing}
+Let $I$ be the total number of iterations executed ($I \le 100{,}000$ in all experiments in this report, with \texttt{iterPerTemp}$=200$). Each iteration performs:
+\begin{itemize}[nosep]
+    \item \textbf{Neighbor generation} (2-opt segment reversal): reversing a segment of length up to $N$ costs $O(N)$ in the worst case.
+    \item \textbf{Tour cost evaluation}: if the entire tour cost is recomputed from scratch after every move, this costs $O(N)$ per iteration.
+\end{itemize}
+A straightforward implementation that recomputes the full tour cost on every iteration therefore has overall complexity
+\[
+O(I \times N).
+\]
+
+\paragraph{Possible improvement.} Because a 2-opt move only changes two edges of the tour (the edges incident to the two reversed endpoints), the change in cost $\Delta$ can be computed in $O(1)$ time by only looking at the four cities involved in the two removed and two added edges, rather than recomputing the whole tour cost. Reversing the segment itself still costs $O(N)$ in the worst case using an array representation (or $O(1)$ with a doubly linked list plus a direction flag, at the cost of more complex bookkeeping). With incremental $\Delta$-cost evaluation, the per-iteration cost drops to $O(N)$ (dominated by the reversal) or, with a more elaborate data structure, to $O(1)$ amortized, reducing the overall complexity from $O(I \times N)$ toward $O(I)$ for large $N$. In the current implementation, \texttt{calculateTourCost()} is called in full on every iteration rather than through an incremental $\Delta$ computation, so each iteration costs $O(N)$ regardless of instance size. This matters most for the largest instances (Test4, Test5): the wall-clock cost of each iteration is already higher there, and it is compounded by the fact that, as shown in Section~\ref{sec:coolrate-quant}, even a fully-converging cooling rate needs a very large 2-opt neighborhood ($\binom{N-1}{2} \approx 19{,}700$ for $N=200$) to be adequately sampled before an improving move is reliably found --- an incremental $O(1)$ cost evaluation would let far more candidate moves be tried within the same wall-clock time, directly improving neighborhood coverage on large instances.
+
+% =====================================================================
+\section{Conclusion}
+% =====================================================================
+This assignment implemented and compared a Greedy Nearest-Neighbor heuristic and a Simulated Annealing metaheuristic for the Travelling Salesman Problem, using $T_0 \in \{100,1000,5000\}$, $\alpha \in \{0.90,0.95,0.995\}$, \texttt{iterPerTemp}$=200$, and \texttt{maxIter}$=100{,}000$. The experiments show that:
+
+\begin{enumerate}
+    \item Simulated Annealing can meaningfully improve on Greedy tours (up to 15.43\% on Test4 in our experiments), directly demonstrating that Greedy is not globally optimal.
+    \item SA's benefit does not simply shrink monotonically with $N$ under a fixed iteration budget; rather, it depends on whether the chosen cooling rate both (a) fully converges within the budget and (b) uses enough of that budget to adequately sample the $\binom{N-1}{2}$-sized 2-opt neighborhood. A cooling rate that converges too quickly (e.g.\ $\alpha=0.90$ for $N=200$) finishes early and under-samples a large neighborhood, just as one that never converges at all (e.g.\ $\alpha=0.995$) does.
+    \item There is a genuine ``sweet spot'' cooling rate: the \emph{slowest rate that still reliably converges} within the iteration budget performs best, because it maximizes the number of genuinely temperature-annealed proposals made before the search settles. In our experiments $\alpha=0.95$ occupied this sweet spot, converging in $\approx$53,900 of the 100,000 available iterations (versus $\approx$26,200 for $\alpha=0.90$) and consequently outperforming $\alpha=0.90$ on every instance of size $N\ge50$ --- most dramatically on Test5 ($N=200$), where $\alpha=0.95$ achieved a 5.69\% improvement over Greedy while $\alpha=0.90$ achieved 0\%. Meanwhile $\alpha=0.995$ never converges at this budget (needing $\approx$2756 levels against only 500 available) and remains stuck at $T\approx82$, behaving close to an unconverged random walk that, with random initialization, finishes as much as 562\% worse than the Greedy tour.
+    \item Greedy initialization remains the more robust choice for the largest instance, since it guarantees a reasonable-quality tour even when SA cannot fully repair a poor starting point within budget; however, this gap narrows substantially at the sweet-spot cooling rate ($\alpha=0.95$), where Random initialization on Test5 (686.2 average) essentially matches Greedy initialization (686.0 average) --- confirming that much of the earlier random-vs-greedy gap was itself a symptom of an insufficiently converging cooling schedule rather than an intrinsic weakness of random starts.
+\end{enumerate}
+
+Overall, these results underline that Simulated Annealing's power comes with the responsibility of correctly matching its parameters to the problem size and iteration budget. The cooling rate in particular should not be chosen by rule of thumb alone (``slower is more thorough'') or purely for speed (``faster always converges more safely''); the best setting is the slowest rate that still provably converges within the available iterations, since this uses the budget most effectively to explore the 2-opt neighborhood before the search commits to a final answer.
+
+\end{document}
